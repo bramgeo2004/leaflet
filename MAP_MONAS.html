@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WebGIS Kawasan Monas Jakarta</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <!-- Leaflet MiniMap CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet-minimap/dist/Control.MiniMap.min.css"
+  />
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
+      background: #f7f7f7;
+    }
+    /* Header 100% lebar, tinggi 40px, di atas peta */
+    #header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 40px;
+      background: #0f172a;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      z-index: 1000;
+      box-shadow: 0 1px 4px rgba(0,0,0,.2);
+    }
+    #header h1 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0;
+      letter-spacing: .2px;
+    }
+    /* Peta fullscreen di bawah header */
+    #map {
+      position: absolute;
+      top: 40px; /* offset header */
+      left: 0;
+      right: 0;
+      bottom: 0;
+    }
+
+    /* Legenda sederhana */
+    .legend {
+      background: white;
+      padding: 10px 12px;
+      border-radius: 6px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.2);
+      line-height: 1.2;
+      font-size: 13px;
+    }
+    .legend .title {
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .legend .item {
+      display: flex;
+      align-items: center;
+      margin: 4px 0;
+    }
+    .legend .swatch {
+      width: 18px;
+      height: 12px;
+      margin-right: 8px;
+      border: 2px solid transparent;
+      box-sizing: border-box;
+    }
+    .legend .swatch.line {
+      height: 0;
+      border-top: 4px solid #e11d48; /* merah jalan */
+      width: 22px;
+    }
+    .legend .swatch.fill {
+      background: rgba(16,185,129,.25); /* hijau transparan */
+      border-color: #10b981;
+    }
+    .legend .swatch.point {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #2563eb; /* biru titik */
+      border: 2px solid white;
+      box-shadow: 0 0 0 2px #2563eb;
+    }
+
+    /* Responsif: layer control tidak menimpa legend di layar kecil */
+    @media (max-width: 480px) {
+      .leaflet-control-layers {
+        max-width: 200px;
+        max-height: 200px;
+        overflow: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <h1>WebGIS Kawasan Monas Jakarta</h1>
+  </div>
+  <div id="map"></div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <!-- Leaflet MiniMap JS -->
+  <script src="https://unpkg.com/leaflet-minimap/dist/Control.MiniMap.min.js"></script>
+
+  <script>
+    // -----------------------------
+    // Basemaps: OSM & Google Satellite
+    // -----------------------------
+    const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 20,
+      attribution: '&copy; OpenStreetMap contributors'
+    });
+
+    // Google Satellite (perlu koneksi internet & tunduk pada ketentuan Google)
+    const googleSat = L.tileLayer("https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", {
+      subdomains: ["mt0", "mt1", "mt2", "mt3"],
+      maxZoom: 20,
+      attribution: "&copy; Google"
+    });
+
+    // -----------------------------
+    // Inisialisasi Peta
+    // -----------------------------
+    const map = L.map("map", {
+      center: [-6.1754, 106.8272], // Monas
+      zoom: 15,
+      layers: [osm], // default basemap
+      zoomControl: true
+    });
+
+    // Skala grafis (metric)
+    L.control.scale({ metric: true, imperial: false, position: "bottomleft" }).addTo(map);
+
+    // Inset (MiniMap) dengan OSM
+    const miniMap = new L.Control.MiniMap(
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: ""
+      }),
+      {
+        toggleDisplay: true,
+        minimized: false,
+        position: "bottomright",
+        width: 160,
+        height: 120,
+        zoomLevelOffset: -5
+      }
+    ).addTo(map);
+
+    // -----------------------------
+    // Data GeoJSON: Jalan (LineString)
+    // -----------------------------
+    const jalanMonasGeoJSON = {
+      "type": "FeatureCollection",
+      "name": "Jalan_monas",
+      "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+      "features": [
+        { "type": "Feature", "properties": { "Name": "Jalan Merdeka Utara" }, "geometry": { "type": "LineString", "coordinates": [ [ 106.830173048180839, -6.173495406419955 ], [ 106.829474566373989, -6.173263929308306 ], [ 106.829125325470571, -6.172928287316748 ], [ 106.829160249560914, -6.172465332496684 ], [ 106.829276663195387, -6.17199080338627 ], [ 106.829253380468515, -6.171713030051258 ], [ 106.829078760016785, -6.171597291118693 ], [ 106.828764443203738, -6.171481552160844 ], [ 106.823700450104184, -6.171469978263669 ], [ 106.823386133291109, -6.171643586694753 ], [ 106.82319987147595, -6.171794047289013 ] ] } },
+        { "type": "Feature", "properties": { "Name": "Jalan Merdeka Barat" }, "geometry": { "type": "LineString", "coordinates": [ [ 106.82319987147595, -6.171794047289013 ], [ 106.822990326933919, -6.178767270243918 ], [ 106.82296704420699, -6.1794674809185 ], [ 106.822990326933876, -6.179745250185634 ], [ 106.823118381931764, -6.180017232451752 ], [ 106.82333956783728, -6.180277640873415 ], [ 106.823630601923455, -6.180387591057414 ], [ 106.823869249874107, -6.180433885864897 ] ] } },
+        { "type": "Feature", "properties": { "Name": "Jalan Merdeka Selatan" }, "geometry": { "type": "LineString", "coordinates": [ [ 106.823164947385564, -6.180451246416657 ], [ 106.823869249874093, -6.180433885864897 ], [ 106.82903801524472, -6.180271854020993 ], [ 106.830865709305911, -6.180185051227062 ], [ 106.831069433166206, -6.180144543251687 ], [ 106.8311334606652, -6.17991885590355 ], [ 106.83112763998345, -6.179641086727544 ], [ 106.830935557486598, -6.179305448778671 ], [ 106.83060377862833, -6.17898138435018 ], [ 106.830493185675579, -6.178830925798071 ], [ 106.830533930447658, -6.178703614682108 ], [ 106.830644523400423, -6.178663106593331 ], [ 106.830790040443489, -6.178744122767781 ], [ 106.831104357256578, -6.179033466146713 ], [ 106.831290619071723, -6.179212858962208 ], [ 106.831511804977211, -6.179236006417841 ], [ 106.831901790652708, -6.179241793281593 ] ] } },
+        { "type": "Feature", "properties": { "Name": "Jalan Merdeka Timur" }, "geometry": { "type": "LineString", "coordinates": [ [ 106.833464643695436, -6.182635777967103 ], [ 106.833065926997392, -6.182259634104674 ], [ 106.832894216886544, -6.182005013492132 ], [ 106.832544975983112, -6.18128744565194 ], [ 106.831901790652708, -6.179241793281593 ], [ 106.831095626233932, -6.176646378540187 ], [ 106.830874440328444, -6.175847786828965 ], [ 106.830333116928188, -6.174010442630431 ], [ 106.830173048180839, -6.173495406419955 ] ] } }
+      ]
+    };
+
+    const jalanStyle = {
+      color: "#e11d48",
+      weight: 4,
+      opacity: 0.9
+    };
+
+    const jalanLayer = L.geoJSON(jalanMonasGeoJSON, {
+      style: jalanStyle,
+      onEachFeature: (feature, layer) => {
+        const name = feature?.properties?.Name || "Jalan";
+        layer.bindPopup(`<strong>${name}</strong>`);
+      }
+    });
+
+    // -----------------------------
+    // Data GeoJSON: Polygon (Merdeka Square)
+    // -----------------------------
+    const polygonGeoJSON = {
+      "type": "FeatureCollection",
+      "name": "Polygon",
+      "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+      "features": [
+        { "type": "Feature", "properties": { "Name": "Merdeka Square" }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 106.825775523138589, -6.173217633873833 ], [ 106.825042117241424, -6.173819474206311 ], [ 106.824995551787623, -6.174027803392847 ], [ 106.824972269060751, -6.17682866560976 ], [ 106.825146889512425, -6.176967550953975 ], [ 106.825845371319261, -6.177557813260384 ], [ 106.826043274497877, -6.1775809607884 ], [ 106.828394829914231, -6.177638829604014 ], [ 106.829372704443799, -6.176620337525124 ], [ 106.829442552624485, -6.173935212653393 ], [ 106.828639298546591, -6.17319448615508 ], [ 106.825775523138589, -6.173217633873833 ] ] ] } }
+      ]
+    };
+
+    const polygonStyle = {
+      color: "#10b981",
+      weight: 2,
+      fillColor: "#10b981",
+      fillOpacity: 0.25
+    };
+
+    const polygonLayer = L.geoJSON(polygonGeoJSON, {
+      style: polygonStyle,
+      onEachFeature: (feature, layer) => {
+        const name = feature?.properties?.Name || "Polygon";
+        layer.bindPopup(`<strong>${name}</strong>`);
+      }
+    });
+
+    // -----------------------------
+    // Data Titik (POI)
+    // -----------------------------
+    const poiData = [
+      { name: "Monas (National Monument)", coords: [-6.1754, 106.8272] },
+      { name: "Istiqlal Mosque", coords: [-6.1699, 106.8310] },
+      { name: "Jakarta Cathedral", coords: [-6.1683, 106.8331] },
+      { name: "Gambir Station", coords: [-6.1767, 106.8302] },
+      { name: "National Museum", coords: [-6.1764, 106.8140] },
+      { name: "Merdeka Palace", coords: [-6.1719, 106.8267] }
+    ];
+
+    const poiLayer = L.layerGroup(
+      poiData.map(p => {
+        const marker = L.circleMarker(p.coords, {
+          radius: 6,
+          color: "#2563eb",
+          weight: 2,
+          fillColor: "#2563eb",
+          fillOpacity: 0.8
+        });
+        marker.bindPopup(`<strong>${p.name}</strong>`);
+        return marker;
+      })
+    );
+
+    // -----------------------------
+    // Layer Control
+    // -----------------------------
+    const baseLayers = {
+      "OpenStreetMap": osm,
+      "Google Satellite": googleSat
+    };
+
+    const overlays = {
+      "Jalan di Kawasan Monas": jalanLayer,
+      "Merdeka Square": polygonLayer,
+      "Titik Penting": poiLayer
+    };
+
+    L.control.layers(baseLayers, overlays, { collapsed: false }).addTo(map);
+
+    // Tambahkan overlay ke peta
+    jalanLayer.addTo(map);
+    polygonLayer.addTo(map);
+    poiLayer.addTo(map);
+
+    // Fit ke seluruh layer
+    const all = L.featureGroup([jalanLayer, polygonLayer, poiLayer]);
+    map.fitBounds(all.getBounds(), { padding: [20, 20] });
+
+    // -----------------------------
+    // Legenda
+    // -----------------------------
+    const legend = L.control({ position: "bottomleft" });
+    legend.onAdd = function () {
+      const div = L.DomUtil.create("div", "legend");
+      div.innerHTML = `
+        <div class="title">Legenda</div>
+        <div class="item">
+          <span class="swatch line"></span>
+          <span>Jalan</span>
+        </div>
+        <div class="item">
+          <span class="swatch fill"></span>
+          <span>Merdeka Square</span>
+        </div>
+        <div class="item">
+          <span class="swatch point"></span>
+          <span>Titik Penting</span>
+        </div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    // Opsional: bring to front saat hover untuk garis/polygon
+    function addHoverZIndex(layer) {
+      layer.on("mouseover", (e) => e.target.bringToFront());
+    }
+    jalanLayer.eachLayer(addHoverZIndex);
+    polygonLayer.eachLayer(addHoverZIndex);
+  </script>
+</body>
+</html>
+```
